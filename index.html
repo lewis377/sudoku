@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>9x9 禅意数独</title>
+<style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: #f4f7f5; margin: 0; padding: 15px; display: flex; flex-direction: column; align-items: center; }
+    h2 { color: #2c4a3e; margin: 5px 0 10px 0; font-size: 1.5rem; letter-spacing: 2px; text-shadow: 1px 1px 2px rgba(0,0,0,0.05); }
+
+    /* 首屏大厅样式 */
+    .lobby-mask { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background-color: #f4f7f5; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 9999; padding: 20px; }
+    .lobby-box { background: white; padding: 30px; border-radius: 16px; box-shadow: 0 10px 30px rgba(44,74,62,0.15); text-align: center; width: 100%; max-width: 320px; border: 2px solid #2c4a3e; }
+    .lobby-box h1 { color: #2c4a3e; font-size: 1.8rem; margin: 0 0 10px 0; }
+    .lobby-box p { color: #7f8c8d; font-size: 0.9rem; margin-bottom: 25px; }
+    .lobby-option { display: flex; flex-direction: column; gap: 12px; margin-bottom: 25px; }
+    .lobby-btn { padding: 12px; border: 2px solid #2c4a3e; border-radius: 8px; background: white; color: #2c4a3e; font-weight: bold; font-size: 1rem; cursor: pointer; transition: all 0.2s; }
+    .lobby-btn:hover { background-color: #f0f4f1; }
+    .lobby-btn.selected { background-color: #2c4a3e; color: white; }
+    .lobby-btn.challenge { border-color: #e67e22; color: #e67e22; }
+    .lobby-btn.challenge.selected { background-color: #e67e22; color: white; }
+    .start-game-btn { width: 100%; padding: 14px; background-color: #2c4a3e; color: white; border: none; border-radius: 8px; font-size: 1.15rem; font-weight: bold; cursor: pointer; box-shadow: 0 4px 12px rgba(44,74,62,0.2); }
+
+    .game-container { width: 100%; max-width: 380px; display: flex; flex-direction: column; align-items: center; }
+    .status-bar { width: 100%; display: flex; justify-content: space-between; font-size: 0.9rem; color: #5c7a6e; margin-bottom: 10px; font-weight: bold; }
+    .mistakes-span { color: #c0392b; }
+
+    /* 九宫格整体背景及格子设计 */
+    .grid { display: grid; grid-template-columns: repeat(9, 1fr); width: 100%; aspect-ratio: 1; border: 3px solid #1a3026; background-color: #1a3026; gap: 1px; border-radius: 4px; overflow: hidden; }
+    .cell { background-color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; font-weight: 400; color: #333; cursor: pointer; position: relative; transition: all 0.15s; user-select: none; }
+
+    /* 区域粗边界线 */
+    .cell:nth-child(3n) { border-right: 2px solid #1a3026; }
+    .cell:nth-child(9n) { border-right: none; }
+    .cell:nth-child(n+19):nth-child(-n+27) { border-bottom: 2px solid #1a3026; }
+    .cell:nth-child(n+46):nth-child(-n+54) { border-bottom: 2px solid #1a3026; }
+
+    /* 选中高亮极度强化 */
+    .cell.selected { background-color: #fffae6 !important; outline: 3px solid #ffcc00 !important; z-index: 5; box-shadow: 0 0 10px rgba(255, 204, 0, 0.6); }
+
+    /* 同行同列关联单元格高亮 */
+    .cell.related { background-color: #f1f6f2; }
+
+    /* 相同数字高亮极大强化 */
+    .cell.same-number { background-color: #a3e8b4 !important; color: #062b11 !important; font-weight: 800 !important; transform: scale(1.03); z-index: 2; box-shadow: 0 0 6px rgba(10, 54, 23, 0.3); }
+
+    /* 原始提示数字字重 */
+    .cell.initial { color: #2c4a3e; font-weight: 600; background-color: #f9fbf9; }
+    /* 玩家填入数字字重 */
+    .cell.user-filled { color: #1a5f7a; font-weight: 500; }
+
+    /* 错误冲突高亮 */
+    .cell.conflict { background-color: #fcd5d9 !important; color: #a94442 !important; font-weight: 800 !important; box-shadow: inset 0 0 6px rgba(169, 68, 66, 0.5) !important; }
+
+    /* 笔记视图 */
+    .notes-grid { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); width: 100%; height: 100%; padding: 2px; box-sizing: border-box; }
+    .note-num { font-size: 0.6rem; color: #7f8c8d; display: flex; align-items: center; justify-content: center; line-height: 1; }
+    /* 笔记里与选中数字相同的高亮 */
+    .note-num.same-note { background-color: #a3e8b4; color: #062b11; font-weight: 800; border-radius: 3px; box-shadow: 0 0 4px rgba(10, 54, 23, 0.35); }
+
+    .controls { display: flex; justify-content: space-between; width: 100%; margin: 15px 0; gap: 10px; }
+    .btn { flex: 1; padding: 12px 0; border: 1px solid #2c4a3e; border-radius: 8px; background-color: #2c4a3e; color: white; font-size: 0.9rem; font-weight: bold; cursor: pointer; transition: all 0.2s; text-align: center; }
+    .btn.outline { background-color: white; color: #2c4a3e; }
+    .btn.active { background-color: #e67e22 !important; border-color: #e67e22 !important; color: white !important; }
+
+    /* 底部数字按键键盘 */
+    .keyboard { display: grid; grid-template-columns: repeat(9, 1fr); width: 100%; gap: 6px; }
+    .key-container { display: flex; flex-direction: column; align-items: center; position: relative; }
+    .key { width: 100%; aspect-ratio: 0.9; border: 1px solid #bdc3c7; border-radius: 8px; background-color: white; font-size: 1.4rem; font-weight: bold; color: #2c4a3e; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.15s; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+    .key:active, .key.pressed { background-color: #d1e7dd; transform: scale(0.95); }
+
+    /* 数字完成状态角标/下方标签 */
+    .key-count { font-size: 0.65rem; color: #7f8c8d; margin-top: 4px; font-weight: bold; }
+    .key.completed { background-color: #e2f0d9 !important; border-color: #2e7d32 !important; color: #2e7d32 !important; }
+    .key.completed::after { content: "✔"; position: absolute; top: -5px; right: -2px; font-size: 0.75rem; background: #2e7d32; color: white; border-radius: 50%; width: 14px; height: 14px; display: flex; align-items: center; justify-content: center; }
+
+    .popup-mask { position: fixed; top:0; left:0; right:0; bottom:0; background-color: rgba(0,0,0,0.5); display: none; align-items: center; justify-content: center; z-index: 10000; }
+    .popup { background-color: white; padding: 25px; border-radius: 12px; text-align: center; width: 280px; box-shadow: 0 4px 20px rgba(0,0,0,0.25); }
+    .popup h3 { color: #2c4a3e; margin-top: 0; }
+    .popup h3.fail { color: #c0392b; }
+    .popup-btns { display: flex; justify-content: space-around; margin-top: 20px; gap: 10px; }
+</style>
+</head>
+<body>
+
+<!-- 难度与模式选择大厅 -->
+<div class="lobby-mask" id="lobbyMask">
+    <div class="lobby-box">
+        <h1>9x9 禅意数独</h1>
+        <p>静心凝神 · 开启智慧的一局</p>
+        <div class="lobby-option">
+            <button class="lobby-btn selected" onclick="selectLobbyDifficulty('easy', this)">简单 (Easy)</button>
+            <button class="lobby-btn" onclick="selectLobbyDifficulty('medium', this)">中等 (Medium)</button>
+            <button class="lobby-btn" onclick="selectLobbyDifficulty('hard', this)">困难 (Hard)</button>
+            <button class="lobby-btn challenge" onclick="selectLobbyDifficulty('challenge', this)">🏆 每日挑战 (Daily Hard)</button>
+        </div>
+        <button class="start-game-btn" onclick="startGame()">进入禅境</button>
+    </div>
+</div>
+
+<!-- 游戏面板 -->
+<div class="game-container">
+    <h2>9x9 禅意数独</h2>
+    <div class="status-bar">
+        <span id="gameDifficulty">难度: 简单</span>
+        <span id="gameMistakes" class="mistakes-span">错误: 0/3</span>
+        <span id="gameTimer">时间: 00:00</span>
+    </div>
+
+    <!-- 9x9 网格 -->
+    <div class="grid" id="sudokuGrid"></div>
+
+    <!-- 操作按钮 -->
+    <div class="controls">
+        <button class="btn outline" onclick="handleUndo()">↩ 撤销</button>
+        <button class="btn outline" id="noteBtn" onclick="toggleNoteMode()">✏ 笔记: 关</button>
+        <button class="btn outline" onclick="handleClear()">🗑 清除</button>
+    </div>
+
+    <!-- 底部键盘 -->
+    <div class="keyboard" id="keyboard"></div>
+</div>
+
+<!-- 游戏胜利弹窗 -->
+<div class="popup-mask" id="winPopup">
+    <div class="popup">
+        <h3 id="popupTitle">✨ 功德圆满 ✨</h3>
+        <p id="winMessage">恭喜您成功解开数独谜题！</p>
+        <div class="popup-btns">
+            <button class="btn" id="restartBtn" onclick="restartGame()">再来一局</button>
+        </div>
+    </div>
+</div>
+
+<script>
+let solution = Array(81).fill(0);
+let initialBoard = Array(81).fill(0);
+let currentBoard = Array(81).fill(0);
+let notes = Array.from({length: 81}, () => Array(10).fill(false));
+
+let selectedIndex = -1;
+let isNoteMode = false;
+let history = [];
+let timerInterval = null;
+let secondsElapsed = 0;
+let currentDifficulty = 'easy';
+let mistakesCount = 0;
+const maxMistakes = 3;
+
+const seedSolution = [
+    5,3,4,6,7,8,9,1,2,
+    6,7,2,1,9,5,3,4,8,
+    1,9,8,3,4,2,5,6,7,
+    8,5,9,7,6,1,4,2,3,
+    4,2,6,8,5,3,7,9,1,
+    7,1,3,9,2,4,8,5,6,
+    9,6,1,5,3,7,2,8,4,
+    2,8,7,4,1,9,6,3,5,
+    3,4,5,2,8,6,1,7,9
+];
+
+// 可复现的随机数（每日挑战用日期做种子，全天同一道题）
+function mulberry32(seed) {
+    return function() {
+        seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+        let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+        t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+        return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+}
+
+function shuffledCopy(arr, rng) {
+    let a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+}
+
+function shuffleBoard(seed, rng) {
+    rng = rng || Math.random;
+    // 数字重映射
+    let digits = shuffledCopy([1, 2, 3, 4, 5, 6, 7, 8, 9], rng);
+    let map = [0, ...digits];
+    let board = seed.map(val => map[val]);
+    // 行：宫内行互换 + 宫行互换；列同理；再随机转置。都保持数独合法性，
+    // 这样每局不只是同一张底盘换数字。
+    const permuteLines = () => {
+        let bands = shuffledCopy([0, 1, 2], rng);
+        let lines = [];
+        for (const b of bands) {
+            for (const off of shuffledCopy([0, 1, 2], rng)) lines.push(b * 3 + off);
+        }
+        return lines;
+    };
+    const rows = permuteLines(), cols = permuteLines();
+    let out = Array(81).fill(0);
+    for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) out[r * 9 + c] = board[rows[r] * 9 + cols[c]];
+    }
+    if (rng() < 0.5) {
+        let t = Array(81).fill(0);
+        for (let r = 0; r < 9; r++) {
+            for (let c = 0; c < 9; c++) t[c * 9 + r] = out[r * 9 + c];
+        }
+        out = t;
+    }
+    return out;
+}
+
+// 数解的个数（数到 limit 就停），用来保证题目只有唯一解
+function countSolutions(grid, limit) {
+    const rowMask = Array(9).fill(0), colMask = Array(9).fill(0), boxMask = Array(9).fill(0);
+    const empties = [];
+    for (let i = 0; i < 81; i++) {
+        const v = grid[i], r = Math.floor(i / 9), c = i % 9;
+        const b = Math.floor(r / 3) * 3 + Math.floor(c / 3);
+        if (v === 0) empties.push(i);
+        else {
+            const bit = 1 << v;
+            rowMask[r] |= bit; colMask[c] |= bit; boxMask[b] |= bit;
+        }
+    }
+    let count = 0;
+    function bt() {
+        if (count >= limit) return;
+        // 选候选最少的空格（MRV），数解快很多
+        let best = -1, bestMask = 0, bestBits = 10;
+        for (const i of empties) {
+            if (grid[i] !== 0) continue;
+            const r = Math.floor(i / 9), c = i % 9;
+            const b = Math.floor(r / 3) * 3 + Math.floor(c / 3);
+            const mask = ~(rowMask[r] | colMask[c] | boxMask[b]) & 0x3FE;
+            let bits = 0;
+            for (let v = 1; v <= 9; v++) if (mask & (1 << v)) bits++;
+            if (bits === 0) return;
+            if (bits < bestBits) { best = i; bestMask = mask; bestBits = bits; if (bits === 1) break; }
+        }
+        if (best === -1) { count++; return; }
+        const r = Math.floor(best / 9), c = best % 9;
+        const b = Math.floor(r / 3) * 3 + Math.floor(c / 3);
+        for (let v = 1; v <= 9; v++) {
+            const bit = 1 << v;
+            if (!(bestMask & bit)) continue;
+            grid[best] = v; rowMask[r] |= bit; colMask[c] |= bit; boxMask[b] |= bit;
+            bt();
+            grid[best] = 0; rowMask[r] &= ~bit; colMask[c] &= ~bit; boxMask[b] &= ~bit;
+            if (count >= limit) return;
+        }
+    }
+    bt();
+    return count;
+}
+
+function selectLobbyDifficulty(diff, btn) {
+    currentDifficulty = diff;
+    document.querySelectorAll('.lobby-btn').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+}
+
+function startGame() {
+    document.getElementById('lobbyMask').style.display = 'none';
+    initGame();
+}
+
+function initGame() {
+    // 每日挑战：用本地日期做种子，同一天打开都是同一道题
+    let rng = Math.random;
+    if (currentDifficulty === 'challenge') {
+        const now = new Date();
+        const seed = now.getFullYear() * 10000 + (now.getMonth() + 1) * 100 + now.getDate();
+        rng = mulberry32(seed);
+    }
+    solution = shuffleBoard(seedSolution, rng);
+    initialBoard = [...solution];
+
+    let removeCount = 30;
+    if (currentDifficulty === 'easy') removeCount = 32;
+    else if (currentDifficulty === 'medium') removeCount = 45;
+    else if (currentDifficulty === 'hard') removeCount = 54;
+    else if (currentDifficulty === 'challenge') removeCount = 60;
+
+    document.getElementById('gameDifficulty').innerText = "难度: " +
+        (currentDifficulty === 'easy' ? '简单' :
+         currentDifficulty === 'medium' ? '中等' :
+         currentDifficulty === 'hard' ? '困难' : '🏆 每日挑战');
+
+    mistakesCount = 0;
+    document.getElementById('gameMistakes').innerText = `错误: ${mistakesCount}/${maxMistakes}`;
+
+    let indices = shuffledCopy(Array.from({length: 81}, (_, i) => i), rng);
+
+    // 逐个挖洞，每挖一个都验唯一解；挖不动就停（困难/每日实际洞数会少于目标，
+    // 但保证只有唯一解，玩家填出另一种正确解不会再被误判扣次数）
+    let removed = 0;
+    for (const idx of indices) {
+        if (removed >= removeCount) break;
+        const backup = initialBoard[idx];
+        initialBoard[idx] = 0;
+        if (countSolutions([...initialBoard], 2) === 1) {
+            removed++;
+        } else {
+            initialBoard[idx] = backup;
+        }
+    }
+
+    currentBoard = [...initialBoard];
+    notes = Array.from({length: 81}, () => Array(10).fill(false));
+    history = [];
+    selectedIndex = -1;
+    isNoteMode = false;
+    document.getElementById('noteBtn').classList.remove('active');
+    document.getElementById('noteBtn').innerText = "✏ 笔记: 关";
+
+    buildGrid();
+    buildKeyboard();
+    updateNumStatus();
+
+    secondsElapsed = 0;
+    if (timerInterval) clearInterval(timerInterval);
+    timerInterval = setInterval(() => {
+        secondsElapsed++;
+        let min = String(Math.floor(secondsElapsed / 60)).padStart(2, '0');
+        let sec = String(secondsElapsed % 60).padStart(2, '0');
+        document.getElementById('gameTimer').innerText = `时间: ${min}:${sec}`;
+    }, 1000);
+}
+
+function buildGrid() {
+    const grid = document.getElementById('sudokuGrid');
+    grid.innerHTML = '';
+    for (let i = 0; i < 81; i++) {
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        cell.dataset.index = i;
+        cell.addEventListener('click', () => selectCell(i));
+        grid.appendChild(cell);
+    }
+    renderGrid();
+}
+
+function buildKeyboard() {
+    const kb = document.getElementById('keyboard');
+    kb.innerHTML = '';
+    for (let i = 1; i <= 9; i++) {
+        const container = document.createElement('div');
+        container.className = 'key-container';
+
+        const key = document.createElement('div');
+        key.className = 'key';
+        key.id = `key-${i}`;
+        key.innerText = i;
+        key.addEventListener('click', () => pressNumber(i));
+
+        const count = document.createElement('div');
+        count.className = 'key-count';
+        count.id = `key-count-${i}`;
+        count.innerText = '9';
+
+        container.appendChild(key);
+        container.appendChild(count);
+        kb.appendChild(container);
+    }
+}
+
+function selectCell(index) { 
+    selectedIndex = index;
+    renderGrid();
+}
+
+// 动态计算全盘九宫格同行/同列/同宫的真实规则冲突
+function getConflictIndices() {
+    let conflicts = new Set();
+    
+    // 检查行
+    for (let r = 0; r < 9; r++) {
+        let valMap = {};
+        for (let c = 0; c < 9; c++) {
+            let idx = r * 9 + c;
+            let val = currentBoard[idx];
+            if (val !== 0) {
+                if (!valMap[val]) valMap[val] = [];
+                valMap[val].push(idx);
+            }
+        }
+        for (let val in valMap) {
+            if (valMap[val].length > 1) {
+                valMap[val].forEach(i => conflicts.add(i));
+            }
+        }
+    }
+
+    // 检查列
+    for (let c = 0; c < 9; c++) { 
+        let valMap = {};
+        for (let r = 0; r < 9; r++) {
+            let idx = r * 9 + c;
+            let val = currentBoard[idx];
+            if (val !== 0) {
+                if (!valMap[val]) valMap[val] = [];
+                valMap[val].push(idx);
+            }
+        }
+        for (let val in valMap) {
+            if (valMap[val].length > 1) {
+                valMap[val].forEach(i => conflicts.add(i));
+            }
+        }
+    }
+
+    // 检查 3x3 宫
+    for (let b = 0; b < 9; b++) {
+        let valMap = {};
+        let startRow = Math.floor(b / 3) * 3;
+        let startCol = (b % 3) * 3;
+        for (let r = 0; r < 3; r++) {
+            for (let c = 0; c < 3; c++) {
+                let idx = (startRow + r) * 9 + (startCol + c);
+                let val = currentBoard[idx];
+                if (val !== 0) {
+                    if (!valMap[val]) valMap[val] = [];
+                    valMap[val].push(idx);
+                }
+            }
+        }
+        for (let val in valMap) {
+            if (valMap[val].length > 1) {
+                valMap[val].forEach(i => conflicts.add(i));
+            }
+        }
+    }
+    return conflicts;
+}
+
+function renderGrid() {
+    const cells = document.querySelectorAll('.cell');
+    let selVal = selectedIndex !== -1 ? currentBoard[selectedIndex] : 0;
+    let selRow = Math.floor(selectedIndex / 9);
+    let selCol = selectedIndex % 9;
+
+    let conflictSet = getConflictIndices();
+
+    cells.forEach((cell, i) => {
+        cell.className = 'cell';
+        cell.innerHTML = '';
+
+        let val = currentBoard[i];
+        let r = Math.floor(i / 9);
+        let c = i % 9;
+
+        if (initialBoard[i] !== 0) {
+            cell.classList.add('initial');
+            cell.innerText = initialBoard[i];
+        } else if (val !== 0) {
+            cell.classList.add('user-filled');
+            cell.innerText = val;
+        } else {
+            let hasNotes = false;
+            for (let n = 1; n <= 9; n++) {
+                if (notes[i][n]) hasNotes = true;
+            }
+            if (hasNotes) {
+                const ng = document.createElement('div');
+                ng.className = 'notes-grid';
+                for (let n = 1; n <= 9; n++) {
+                    const nd = document.createElement('div');
+                    nd.className = 'note-num';
+                    if (notes[i][n]) {
+                        nd.innerText = n;
+                        if (selVal !== 0 && n === selVal) nd.classList.add('same-note');
+                    }
+                    ng.appendChild(nd);
+                }
+                cell.appendChild(ng);
+            }
+        }
+
+        // 高亮设置
+        if (conflictSet.has(i)) {
+            cell.classList.add('conflict');
+        } else if (selectedIndex === i) {
+            cell.classList.add('selected');
+        } else if (selVal !== 0 && val === selVal) {
+            cell.classList.add('same-number');
+        } else if (selectedIndex !== -1 && (r === selRow || c === selCol)) {
+            cell.classList.add('related');
+        }
+    });
+}
+
+function pressNumber(num) {
+    if (selectedIndex === -1 || initialBoard[selectedIndex] !== 0) return;
+
+    saveHistory();
+
+    if (isNoteMode) {
+        notes[selectedIndex][num] = !notes[selectedIndex][num];
+        currentBoard[selectedIndex] = 0;
+    } else {
+        if (currentBoard[selectedIndex] === num) {
+            currentBoard[selectedIndex] = 0;
+        } else {
+            // 检查本次填入是否与最终唯一正解冲突，若冲突则计入一次生命消耗
+            if (num !== solution[selectedIndex]) {
+                mistakesCount++;
+                document.getElementById('gameMistakes').innerText = `错误: ${mistakesCount}/${maxMistakes}`;
+                
+                if (mistakesCount >= maxMistakes) {
+                    triggerGameOver(false);
+                    return;
+                }
+            }
+            currentBoard[selectedIndex] = num;
+            notes[selectedIndex].fill(false);
+            // 填入正确数字后，自动取消同行/同列/同宫笔记里的该数字
+            if (num === solution[selectedIndex]) {
+                const r = Math.floor(selectedIndex / 9), c = selectedIndex % 9;
+                const br = Math.floor(r / 3) * 3, bc = Math.floor(c / 3) * 3;
+                for (let i = 0; i < 81; i++) {
+                    const ir = Math.floor(i / 9), ic = i % 9;
+                    if (ir === r || ic === c || (ir >= br && ir < br + 3 && ic >= bc && ic < bc + 3)) {
+                        notes[i][num] = false;
+                    }
+                }
+            }
+        }
+    }
+
+    renderGrid();
+    updateNumStatus();
+    checkGameWin();
+}
+
+function triggerGameOver(isWin) {
+    clearInterval(timerInterval);
+    const popup = document.getElementById('winPopup');
+    const title = document.getElementById('popupTitle');
+    const msg = document.getElementById('winMessage');
+    const btn = document.getElementById('restartBtn');
+
+    if (isWin) {
+        title.className = "";
+        title.innerText = "✨ 功德圆满 ✨";
+        msg.innerText = "恭喜您，静心凝神，成功解开此局数独谜题！";
+        btn.innerText = "再谱新篇";
+    } else {
+        title.className = "fail";
+        title.innerText = "❌ 走火入魔 ❌";
+        msg.innerText = "错误次数已达 3/3 次上限，内心起澜，请重整旗鼓。";
+        btn.innerText = "重新洗心";
+    }
+    popup.style.display = 'flex';
+}
+
+function toggleNoteMode() {
+    isNoteMode = !isNoteMode;
+    const btn = document.getElementById('noteBtn');
+    if (isNoteMode) {
+        btn.classList.add('active');
+        btn.innerText = "✏ 笔记: 开";
+    } else {
+        btn.classList.remove('active');
+        btn.innerText = "✏ 笔记: 关";
+    }
+}
+
+function handleClear() {
+    if (selectedIndex === -1 || initialBoard[selectedIndex] !== 0) return;
+    saveHistory();
+    currentBoard[selectedIndex] = 0;
+    notes[selectedIndex].fill(false);
+    renderGrid();
+    updateNumStatus();
+}
+
+function saveHistory() {
+    history.push({
+        board: [...currentBoard],
+        notes: notes.map(arr => [...arr])
+    });
+    if (history.length > 50) history.shift();
+}
+
+function handleUndo() {
+    if (history.length === 0) return;
+    let prev = history.pop();
+    currentBoard = prev.board;
+    notes = prev.notes;
+    renderGrid();
+    updateNumStatus();
+}
+
+function updateNumStatus() {
+    let counts = Array(10).fill(9);
+    for (let i = 0; i < 81; i++) {
+        let val = currentBoard[i];
+        if (val !== 0 && val === solution[i]) {
+            counts[val]--;
+        }
+    }
+
+    for (let i = 1; i <= 9; i++) {
+        const key = document.getElementById(`key-${i}`);
+        const countEl = document.getElementById(`key-count-${i}`);
+        if (counts[i] <= 0) {
+            key.classList.add('completed');
+            countEl.innerText = "✔";
+            countEl.style.color = "#2e7d32";
+        } else {
+            key.classList.remove('completed');
+            countEl.innerText = counts[i];
+            countEl.style.color = "#7f8c8d";
+        }
+    }
+}
+
+function checkGameWin() {
+    for (let i = 0; i < 81; i++) {
+        if (currentBoard[i] !== solution[i]) return;
+    }
+    triggerGameOver(true);
+}
+
+window.addEventListener('keydown', (e) => {
+    if (selectedIndex === -1) return;
+
+    if (e.key >= '1' && e.key <= '9') {
+        e.preventDefault();
+        let num = parseInt(e.key);
+        pressNumber(num);
+    } else if (e.key === 'Backspace' || e.key === 'Delete') {
+        e.preventDefault();
+        handleClear();
+    }
+});
+
+function restartGame() {
+    document.getElementById('winPopup').style.display = 'none';
+    document.getElementById('lobbyMask').style.display = 'flex';
+}
+</script>
+</body>
+</html>
