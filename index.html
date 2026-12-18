@@ -114,8 +114,16 @@
             <button class="lobby-btn" onclick="selectLobbyDifficulty('hard', this)">困难 (Hard)</button>
             <button class="lobby-btn challenge" onclick="selectLobbyDifficulty('challenge', this)">🏆 每日挑战 (Daily Hard)</button>
         </div>
+    </div>
+</div>
+
+<!-- 第二页：关卡表 / 每日挑战日历 -->
+<div class="lobby-mask" id="selectMask" style="display:none;">
+    <div class="lobby-box">
+        <h1 id="selectTitle">选择关卡</h1>
         <div id="lobbyPanel"></div>
         <button class="start-game-btn" onclick="startGame()">进入禅境</button>
+        <button class="start-game-btn" style="background:#fff;color:#8a7a5c;border:2px solid #d8cbb0;margin-top:10px;" onclick="backToLobby()">‹ 返回难度选择</button>
     </div>
 </div>
 
@@ -133,6 +141,7 @@
 
     <!-- 操作按钮 -->
     <div class="controls">
+        <button class="btn outline" onclick="backToSelect()">‹ 关卡</button>
         <button class="btn outline" onclick="handleUndo()">↩ 撤销</button>
         <button class="btn outline" id="noteBtn" onclick="toggleNoteMode()">✏ 笔记: 关</button>
         <button class="btn outline" onclick="handleClear()">🗑 清除</button>
@@ -294,6 +303,19 @@ function selectLobbyDifficulty(diff, btn) {
     document.querySelectorAll('.lobby-btn').forEach(b => b.classList.remove('selected'));
     btn.classList.add('selected');
     levelPage = Math.floor((currentLevel - 1) / LEVELS_PER_PAGE);
+    const names = {easy:'简单 · 选择关卡', medium:'中等 · 选择关卡', hard:'困难 · 选择关卡', challenge:'🏆 每日挑战'};
+    document.getElementById('selectTitle').innerText = names[diff];
+    document.getElementById('lobbyMask').style.display = 'none';
+    document.getElementById('selectMask').style.display = 'flex';
+    renderLobbyPanel();
+}
+function backToLobby() {
+    document.getElementById('selectMask').style.display = 'none';
+    document.getElementById('lobbyMask').style.display = 'flex';
+}
+function backToSelect() {
+    clearInterval(timerInterval);
+    document.getElementById('selectMask').style.display = 'flex';
     renderLobbyPanel();
 }
 
@@ -359,6 +381,7 @@ function selectChallengeDate(key) { challengeDate = key; renderLobbyPanel(); }
 
 function startGame() {
     document.getElementById('lobbyMask').style.display = 'none';
+    document.getElementById('selectMask').style.display = 'none';
     initGame();
 }
 
@@ -751,7 +774,7 @@ window.addEventListener('keydown', (e) => {
 
 function restartGame() {
     document.getElementById('winPopup').style.display = 'none';
-    document.getElementById('lobbyMask').style.display = 'flex';
+    document.getElementById('selectMask').style.display = 'flex';
     renderLobbyPanel();
 }
 renderLobbyPanel();
