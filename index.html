@@ -19,6 +19,26 @@
     .lobby-btn.selected { background-color: #2c4a3e; color: white; }
     .lobby-btn.challenge { border-color: #e67e22; color: #e67e22; }
     .lobby-btn.challenge.selected { background-color: #e67e22; color: white; }
+    .lobby-box { max-height: 92vh; overflow-y: auto; }
+    .panel-title { color:#2c4a3e; font-weight:bold; margin: 4px 0 10px; font-size:0.95rem; }
+    .level-grid { display:grid; grid-template-columns: repeat(6, 1fr); gap:8px; margin-bottom:18px; }
+    .level-btn { padding:9px 0; border:2px solid #2c4a3e; border-radius:8px; background:white; color:#2c4a3e; font-weight:bold; cursor:pointer; position:relative; }
+    .level-btn.selected { background:#2c4a3e; color:white; }
+    .level-btn.done { background:#e2f0d9; border-color:#2e7d32; color:#2e7d32; }
+    .level-btn.done.selected { background:#2e7d32; color:white; }
+    .level-btn.done::after { content:"✔"; position:absolute; top:-7px; right:-4px; font-size:0.65rem; background:#2e7d32; color:white; border-radius:50%; width:15px; height:15px; display:flex; align-items:center; justify-content:center; }
+    .cal-month { margin-bottom:14px; }
+    .cal-head { font-weight:bold; color:#e67e22; margin-bottom:6px; font-size:0.9rem; }
+    .cal-grid { display:grid; grid-template-columns: repeat(7, 1fr); gap:5px; }
+    .cal-dow { font-size:0.7rem; color:#7f8c8d; padding:2px 0; }
+    .cal-day { padding:7px 0; border:1.5px solid #e67e22; border-radius:7px; background:white; color:#2c4a3e; font-weight:bold; font-size:0.85rem; cursor:pointer; position:relative; }
+    .cal-day.selected { background:#e67e22; color:white; }
+    .cal-day.done { background:#e2f0d9; border-color:#2e7d32; color:#2e7d32; }
+    .cal-day.done.selected { background:#2e7d32; color:white; }
+    .cal-day.done::after { content:"✔"; position:absolute; top:-7px; right:-4px; font-size:0.6rem; background:#2e7d32; color:white; border-radius:50%; width:14px; height:14px; display:flex; align-items:center; justify-content:center; }
+    .cal-day.today { box-shadow: inset 0 0 0 2px #ffcc00; }
+    .cal-day.future { opacity:0.3; cursor:not-allowed; border-color:#bdc3c7; }
+    .cal-empty { }
     .start-game-btn { width: 100%; padding: 14px; background-color: #2c4a3e; color: white; border: none; border-radius: 8px; font-size: 1.15rem; font-weight: bold; cursor: pointer; box-shadow: 0 4px 12px rgba(44,74,62,0.2); }
 
     .game-container { width: 100%; max-width: 380px; display: flex; flex-direction: column; align-items: center; }
@@ -94,6 +114,7 @@
             <button class="lobby-btn" onclick="selectLobbyDifficulty('hard', this)">困难 (Hard)</button>
             <button class="lobby-btn challenge" onclick="selectLobbyDifficulty('challenge', this)">🏆 每日挑战 (Daily Hard)</button>
         </div>
+        <div id="lobbyPanel"></div>
         <button class="start-game-btn" onclick="startGame()">进入禅境</button>
     </div>
 </div>
@@ -145,6 +166,21 @@ let timerInterval = null;
 let secondsElapsed = 0;
 let currentDifficulty = 'easy';
 let mistakesCount = 0;
+const LEVELS_PER_PAGE = 30; // 关卡无限，每页显示30关
+let levelPage = 0;
+let currentLevel = 1;
+let challengeDate = null; // 'YYYY-MM-DD'
+let progress = loadProgress();
+function loadProgress() {
+    try { return JSON.parse(localStorage.getItem('sudoku_progress_v1')) || {levels:{}, daily:{}}; }
+    catch(e) { return {levels:{}, daily:{}}; }
+}
+function saveProgress() {
+    try { localStorage.setItem('sudoku_progress_v1', JSON.stringify(progress)); } catch(e) {}
+}
+function dateKey(d) {
+    return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
 const maxMistakes = 3;
 
 const seedSolution = [
@@ -257,7 +293,69 @@ function selectLobbyDifficulty(diff, btn) {
     currentDifficulty = diff;
     document.querySelectorAll('.lobby-btn').forEach(b => b.classList.remove('selected'));
     btn.classList.add('selected');
+    levelPage = Math.floor((currentLevel - 1) / LEVELS_PER_PAGE);
+    renderLobbyPanel();
 }
+
+function renderLobbyPanel() {
+    const panel = document.getElementById('lobbyPanel');
+    if (currentDifficulty === 'challenge') {
+        if (!challengeDate) challengeDate = dateKey(new Date());
+        const today = new Date(); today.setHours(0,0,0,0);
+        let html = '<div class="panel-title">🏆 每日挑战日历（点日期开局）</div>';
+        // 只显示当前月和上一月
+        for (let offset = 1; offset >= 0; offset--) {
+            const base = new Date(today.getFullYear(), today.getMonth() - offset, 1);
+            const y = base.getFullYear(), m = base.getMonth();
+            const daysInMonth = new Date(y, m + 1, 0).getDate();
+            const firstDow = (new Date(y, m, 1).getDay() + 6) % 7; // 周一为首列
+            html += '<div class="cal-month"><div class="cal-head">' + y + '年' + (m+1) + '月</div><div class="cal-grid">';
+            for (const d of ['一','二','三','四','五','六','日']) html += '<div class="cal-dow">' + d + '</div>';
+            for (let i = 0; i < firstDow; i++) html += '<div class="cal-empty"></div>';
+            for (let day = 1; day <= daysInMonth; day++) {
+                const d = new Date(y, m, day);
+                const key = dateKey(d);
+                const future = d > today;
+                const done = !!(progress.daily && progress.daily[key]);
+                let cls = 'cal-day' + (done ? ' done' : '') + (future ? ' future' : '') +
+                          (key === dateKey(today) ? ' today' : '') + (key === challengeDate ? ' selected' : '');
+                html += '<button class="' + cls + '"' + (future ? ' disabled' : ' onclick="selectChallengeDate(\'' + key + '\')"') + '>' + day + '</button>';
+            }
+            html += '</div></div>';
+        }
+        panel.innerHTML = html;
+    } else {
+        const doneList = (progress.levels && progress.levels[currentDifficulty]) || [];
+        // 默认选中第一个未完成的关卡，并翻到它所在页
+        if (doneList.includes(currentLevel)) {
+            let next = 1;
+            while (doneList.includes(next)) next++;
+            currentLevel = next;
+            levelPage = Math.floor((currentLevel - 1) / LEVELS_PER_PAGE);
+        }
+        const names = {easy:'简单', medium:'中等', hard:'困难'};
+        const start = levelPage * LEVELS_PER_PAGE + 1;
+        const end = start + LEVELS_PER_PAGE - 1;
+        let html = '<div class="panel-title">' + names[currentDifficulty] + '关卡（已完成 ' + doneList.length + ' 关 · 第 ' + start + '–' + end + ' 关）</div><div class="level-grid">';
+        for (let n = start; n <= end; n++) {
+            const done = doneList.includes(n);
+            html += '<button class="level-btn' + (done ? ' done' : '') + (n === currentLevel ? ' selected' : '') +
+                    '" onclick="selectLevel(' + n + ')">' + n + '</button>';
+        }
+        html += '</div><div style="display:flex;gap:10px;margin-bottom:18px;">' +
+            '<button class="level-btn" style="flex:1" ' + (levelPage === 0 ? 'disabled style="flex:1;opacity:0.3"' : 'onclick="changeLevelPage(-1)"') + '>‹ 上一页</button>' +
+            '<button class="level-btn" style="flex:1" onclick="changeLevelPage(1)">下一页 ›</button></div>';
+        panel.innerHTML = html;
+    }
+}
+
+function selectLevel(n) { currentLevel = n; renderLobbyPanel(); }
+function changeLevelPage(delta) {
+    levelPage = Math.max(0, levelPage + delta);
+    currentLevel = levelPage * LEVELS_PER_PAGE + 1;
+    renderLobbyPanel();
+}
+function selectChallengeDate(key) { challengeDate = key; renderLobbyPanel(); }
 
 function startGame() {
     document.getElementById('lobbyMask').style.display = 'none';
@@ -266,11 +364,15 @@ function startGame() {
 
 function initGame() {
     // 每日挑战：用本地日期做种子，同一天打开都是同一道题
-    let rng = Math.random;
+    let rng;
     if (currentDifficulty === 'challenge') {
-        const now = new Date();
-        const seed = now.getFullYear() * 10000 + (now.getMonth() + 1) * 100 + now.getDate();
+        const key = challengeDate || dateKey(new Date());
+        const seed = parseInt(key.replace(/-/g, ''), 10);
         rng = mulberry32(seed);
+    } else {
+        // 每关固定种子：同一关每次打开都是同一道题
+        const diffSeed = {easy: 100000, medium: 200000, hard: 300000}[currentDifficulty] || 0;
+        rng = mulberry32(diffSeed + currentLevel * 7919);
     }
     solution = shuffleBoard(seedSolution, rng);
     initialBoard = [...solution];
@@ -282,9 +384,10 @@ function initGame() {
     else if (currentDifficulty === 'challenge') removeCount = 60;
 
     document.getElementById('gameDifficulty').innerText = "难度: " +
-        (currentDifficulty === 'easy' ? '简单' :
-         currentDifficulty === 'medium' ? '中等' :
-         currentDifficulty === 'hard' ? '困难' : '🏆 每日挑战');
+        (currentDifficulty === 'easy' ? '简单 · 第' + currentLevel + '关' :
+         currentDifficulty === 'medium' ? '中等 · 第' + currentLevel + '关' :
+         currentDifficulty === 'hard' ? '困难 · 第' + currentLevel + '关' :
+         '🏆 每日挑战 ' + (challengeDate || dateKey(new Date())));
 
     mistakesCount = 0;
     document.getElementById('gameMistakes').innerText = `错误: ${mistakesCount}/${maxMistakes}`;
@@ -540,6 +643,17 @@ function triggerGameOver(isWin) {
     const btn = document.getElementById('restartBtn');
 
     if (isWin) {
+        if (currentDifficulty === 'challenge') {
+            progress.daily = progress.daily || {};
+            progress.daily[challengeDate || dateKey(new Date())] = true;
+        } else {
+            progress.levels = progress.levels || {};
+            progress.levels[currentDifficulty] = progress.levels[currentDifficulty] || [];
+            if (!progress.levels[currentDifficulty].includes(currentLevel)) {
+                progress.levels[currentDifficulty].push(currentLevel);
+            }
+        }
+        saveProgress();
         title.className = "";
         title.innerText = "✨ 功德圆满 ✨";
         msg.innerText = "恭喜您，静心凝神，成功解开此局数独谜题！";
@@ -638,7 +752,9 @@ window.addEventListener('keydown', (e) => {
 function restartGame() {
     document.getElementById('winPopup').style.display = 'none';
     document.getElementById('lobbyMask').style.display = 'flex';
+    renderLobbyPanel();
 }
+renderLobbyPanel();
 </script>
 </body>
 </html>
