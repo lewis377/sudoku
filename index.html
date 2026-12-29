@@ -806,10 +806,10 @@ function handleClear() {
 }
 
 function saveHistory() {
+    // 只保存棋盘/笔记：错误计数不随撤销退回，填错了就是错了
     history.push({
         board: [...currentBoard],
-        notes: notes.map(arr => [...arr]),
-        mistakes: mistakesCount
+        notes: notes.map(arr => [...arr])
     });
     if (history.length > 50) history.shift();
 }
@@ -819,10 +819,7 @@ function handleUndo() {
     let prev = history.pop();
     currentBoard = prev.board;
     notes = prev.notes;
-    if (typeof prev.mistakes === 'number') {
-        mistakesCount = prev.mistakes;
-        document.getElementById('gameMistakes').innerText = `错误: ${mistakesCount}/${maxMistakes}`;
-    }
+    // mistakesCount 保持不变，错误统计保留
     renderGrid();
     updateNumStatus();
     saveInProgress();
