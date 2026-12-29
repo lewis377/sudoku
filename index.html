@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>9x9 禅意数独</title>
 <style>
+    * { box-sizing: border-box; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: #f4f7f5; margin: 0; padding: 15px; display: flex; flex-direction: column; align-items: center; }
     h2 { color: #2c4a3e; margin: 5px 0 10px 0; font-size: 1.5rem; letter-spacing: 2px; text-shadow: 1px 1px 2px rgba(0,0,0,0.05); }
 
@@ -22,16 +23,18 @@
     .lobby-box { max-height: 92vh; overflow-y: auto; }
     .panel-title { color:#2c4a3e; font-weight:bold; margin: 2px 0 6px; font-size:0.95rem; }
     .level-grid { display:grid; grid-template-columns: repeat(6, 1fr); gap:8px; margin-bottom:18px; }
-    .level-btn { padding:9px 0; border:2px solid #2c4a3e; border-radius:8px; background:white; color:#2c4a3e; font-weight:bold; cursor:pointer; position:relative; }
+    .level-btn { min-height:44px; padding:9px 0; border:2px solid #2c4a3e; border-radius:8px; background:white; color:#2c4a3e; font-weight:bold; cursor:pointer; position:relative; }
     .level-btn.selected { background:#2c4a3e; color:white; }
     .level-btn.done { background:#e2f0d9; border-color:#2e7d32; color:#2e7d32; }
     .level-btn.done.selected { background:#2e7d32; color:white; }
     .level-btn.done::after { content:"✔"; position:absolute; top:-7px; right:-4px; font-size:0.65rem; background:#2e7d32; color:white; border-radius:50%; width:15px; height:15px; display:flex; align-items:center; justify-content:center; }
+    .level-btn.locked { background:#f0ede6; border-color:#c9c2b2; color:#a89f8a; cursor:not-allowed; opacity:0.65; }
+    .level-btn.locked .lock-icon { font-size:0.7rem; margin-left:2px; }
     .cal-month { margin-bottom:6px; }
     .cal-head { font-weight:bold; color:#e67e22; margin-bottom:3px; font-size:0.9rem; }
     .cal-grid { display:grid; grid-template-columns: repeat(7, 1fr); gap:5px; }
     .cal-dow { font-size:0.7rem; color:#7f8c8d; padding:2px 0; }
-    .cal-day { padding:5px 0; border:1.5px solid #e67e22; border-radius:7px; background:white; color:#2c4a3e; font-weight:bold; font-size:0.85rem; cursor:pointer; position:relative; }
+    .cal-day { min-height:40px; padding:5px 0; border:1.5px solid #e67e22; border-radius:7px; background:white; color:#2c4a3e; font-weight:bold; font-size:0.85rem; cursor:pointer; position:relative; }
     .cal-day.selected { background:#e67e22; color:white; }
     .cal-day.done { background:#e2f0d9; border-color:#2e7d32; color:#2e7d32; }
     .cal-day.done.selected { background:#2e7d32; color:white; }
@@ -70,6 +73,7 @@
     .cell.user-filled { color: #1a5f7a; font-weight: 500; }
 
     /* 错误冲突高亮 */
+    .cell.selected.conflict { outline: 3px solid #ffcc00 !important; }
     .cell.conflict { background-color: #fcd5d9 !important; color: #a94442 !important; font-weight: 800 !important; box-shadow: inset 0 0 6px rgba(169, 68, 66, 0.5) !important; }
 
     /* 笔记视图 */
@@ -84,9 +88,9 @@
     .btn.active { background-color: #e67e22 !important; border-color: #e67e22 !important; color: white !important; }
 
     /* 底部数字按键键盘 */
-    .keyboard { display: grid; grid-template-columns: repeat(9, 1fr); width: 100%; gap: 6px; }
+    .keyboard { display: grid; grid-template-columns: repeat(9, 1fr); width: 100%; gap: 4px; }
     .key-container { display: flex; flex-direction: column; align-items: center; position: relative; }
-    .key { width: 100%; aspect-ratio: 0.9; border: 1px solid #bdc3c7; border-radius: 8px; background-color: white; font-size: 1.4rem; font-weight: bold; color: #2c4a3e; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.15s; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+    .key { width: 100%; min-height: 52px; aspect-ratio: 0.9; border: 1px solid #bdc3c7; border-radius: 8px; background-color: white; font-size: 1.4rem; font-weight: bold; color: #2c4a3e; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.15s; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
     .key:active, .key.pressed { background-color: #d1e7dd; transform: scale(0.95); }
 
     /* 数字完成状态角标/下方标签 */
@@ -186,6 +190,26 @@ function loadProgress() {
 }
 function saveProgress() {
     try { localStorage.setItem('sudoku_progress_v1', JSON.stringify(progress)); } catch(e) {}
+}
+function gameKey() {
+    return currentDifficulty === 'challenge' ? 'daily:' + (challengeDate || dateKey(new Date()))
+                                             : currentDifficulty + ':' + currentLevel;
+}
+function saveInProgress() {
+    try {
+        progress.inProgress = progress.inProgress || {};
+        progress.inProgress[gameKey()] = {
+            board: currentBoard, notes: notes, mistakes: mistakesCount,
+            seconds: secondsElapsed, selected: selectedIndex
+        };
+        saveProgress();
+    } catch(e) {}
+}
+function clearInProgress() {
+    try {
+        if (progress.inProgress) delete progress.inProgress[gameKey()];
+        saveProgress();
+    } catch(e) {}
 }
 function dateKey(d) {
     return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
@@ -302,6 +326,12 @@ function selectLobbyDifficulty(diff, btn) {
     currentDifficulty = diff;
     document.querySelectorAll('.lobby-btn').forEach(b => b.classList.remove('selected'));
     btn.classList.add('selected');
+    if (diff !== 'challenge') {
+        const doneList = (progress.levels && progress.levels[diff]) || [];
+        let next = 1;
+        while (doneList.includes(next)) next++;
+        currentLevel = next;
+    }
     levelPage = Math.floor((currentLevel - 1) / LEVELS_PER_PAGE);
     const names = {easy:'简单 · 选择关卡', medium:'中等 · 选择关卡', hard:'困难 · 选择关卡', challenge:'🏆 每日挑战'};
     document.getElementById('selectTitle').innerText = names[diff];
@@ -314,16 +344,34 @@ function backToLobby() {
     document.getElementById('lobbyMask').style.display = 'flex';
 }
 function backToSelect() {
+    saveInProgress();
     clearInterval(timerInterval);
     document.getElementById('selectMask').style.display = 'flex';
     renderLobbyPanel();
 }
 
+// 顺序解锁：每种难度第1关默认解锁，完成第N关解锁第N+1关；已完成关卡可重玩
+// （含加锁前跳关完成的旧进度，保留可重玩，其下一关也视为已解锁）
+function isLevelUnlocked(diff, n) {
+    if (n <= 1) return true;
+    const doneList = (progress.levels && progress.levels[diff]) || [];
+    return doneList.includes(n) || doneList.includes(n - 1);
+}
+function frontierLevel(diff) {
+    const doneList = (progress.levels && progress.levels[diff]) || [];
+    let next = 1;
+    while (doneList.includes(next)) next++;
+    return next;
+}
+
 function renderLobbyPanel() {
     const panel = document.getElementById('lobbyPanel');
     if (currentDifficulty === 'challenge') {
-        if (!challengeDate) challengeDate = dateKey(new Date());
         const today = new Date(); today.setHours(0,0,0,0);
+        const oldest = dateKey(new Date(today.getFullYear(), today.getMonth() - 1, 1));
+        if (!challengeDate || challengeDate > dateKey(today) || challengeDate < oldest) {
+            challengeDate = dateKey(today);
+        }
         let html = '<div class="panel-title">🏆 每日挑战日历（点日期开局）</div>';
         // 只显示当前月和上一月
         for (let offset = 1; offset >= 0; offset--) {
@@ -348,21 +396,17 @@ function renderLobbyPanel() {
         panel.innerHTML = html;
     } else {
         const doneList = (progress.levels && progress.levels[currentDifficulty]) || [];
-        // 默认选中第一个未完成的关卡，并翻到它所在页
-        if (doneList.includes(currentLevel)) {
-            let next = 1;
-            while (doneList.includes(next)) next++;
-            currentLevel = next;
-            levelPage = Math.floor((currentLevel - 1) / LEVELS_PER_PAGE);
-        }
+        // 已完成关卡可点选重玩：渲染不再覆盖用户选择
         const names = {easy:'简单', medium:'中等', hard:'困难'};
         const start = levelPage * LEVELS_PER_PAGE + 1;
         const end = start + LEVELS_PER_PAGE - 1;
-        let html = '<div class="panel-title">' + names[currentDifficulty] + '关卡（已完成 ' + doneList.length + ' 关 · 第 ' + start + '–' + end + ' 关）</div><div class="level-grid">';
+        let html = '<div class="panel-title">' + names[currentDifficulty] + '关卡（已完成 ' + doneList.length + ' 关 · 已解锁至第 ' + frontierLevel(currentDifficulty) + ' 关 · 第 ' + start + '–' + end + ' 关）</div><div class="level-grid">';
         for (let n = start; n <= end; n++) {
             const done = doneList.includes(n);
-            html += '<button class="level-btn' + (done ? ' done' : '') + (n === currentLevel ? ' selected' : '') +
-                    '" onclick="selectLevel(' + n + ')">' + n + '</button>';
+            const locked = !isLevelUnlocked(currentDifficulty, n);
+            html += '<button class="level-btn' + (done ? ' done' : '') + (locked ? ' locked' : '') + (!locked && n === currentLevel ? ' selected' : '') + '"' +
+                    (locked ? ' disabled aria-label="第' + n + '关未解锁，完成前一关后解锁" title="完成前一关后解锁"' : ' onclick="selectLevel(' + n + ')"') +
+                    '>' + n + (locked ? '<span class="lock-icon">🔒</span>' : '') + '</button>';
         }
         html += '</div><div style="display:flex;gap:10px;margin-bottom:18px;">' +
             '<button class="level-btn" style="flex:1" ' + (levelPage === 0 ? 'disabled style="flex:1;opacity:0.3"' : 'onclick="changeLevelPage(-1)"') + '>‹ 上一页</button>' +
@@ -371,15 +415,25 @@ function renderLobbyPanel() {
     }
 }
 
-function selectLevel(n) { currentLevel = n; renderLobbyPanel(); }
+function selectLevel(n) {
+    if (!isLevelUnlocked(currentDifficulty, n)) return; // 未解锁不可选
+    currentLevel = n;
+    renderLobbyPanel();
+}
 function changeLevelPage(delta) {
     levelPage = Math.max(0, levelPage + delta);
-    currentLevel = levelPage * LEVELS_PER_PAGE + 1;
     renderLobbyPanel();
 }
 function selectChallengeDate(key) { challengeDate = key; renderLobbyPanel(); }
 
 function startGame() {
+    // 顺序解锁兜底：当前关未解锁时回到已解锁的最前关，不开局
+    if (currentDifficulty !== 'challenge' && !isLevelUnlocked(currentDifficulty, currentLevel)) {
+        currentLevel = frontierLevel(currentDifficulty);
+        levelPage = Math.floor((currentLevel - 1) / LEVELS_PER_PAGE);
+        renderLobbyPanel();
+        return;
+    }
     document.getElementById('lobbyMask').style.display = 'none';
     document.getElementById('selectMask').style.display = 'none';
     initGame();
@@ -435,6 +489,19 @@ function initGame() {
     notes = Array.from({length: 81}, () => Array(10).fill(false));
     history = [];
     selectedIndex = -1;
+    secondsElapsed = 0;
+    const saved = progress.inProgress && progress.inProgress[gameKey()];
+    if (saved && Array.isArray(saved.board) && saved.board.length === 81 &&
+        saved.board.every((v, i) => initialBoard[i] === 0 || v === initialBoard[i])) {
+        currentBoard = [...saved.board];
+        if (Array.isArray(saved.notes) && saved.notes.length === 81) {
+            notes = saved.notes.map(a => Array.isArray(a) ? [...a] : Array(10).fill(false));
+        }
+        mistakesCount = Math.min(saved.mistakes || 0, maxMistakes - 1);
+        secondsElapsed = saved.seconds || 0;
+        selectedIndex = (saved.selected >= 0 && saved.selected < 81) ? saved.selected : -1;
+        document.getElementById('gameMistakes').innerText = `错误: ${mistakesCount}/${maxMistakes}`;
+    }
     isNoteMode = false;
     document.getElementById('noteBtn').classList.remove('active');
     document.getElementById('noteBtn').innerText = "✏ 笔记: 关";
@@ -443,13 +510,20 @@ function initGame() {
     buildKeyboard();
     updateNumStatus();
 
-    secondsElapsed = 0;
     if (timerInterval) clearInterval(timerInterval);
-    timerInterval = setInterval(() => {
-        secondsElapsed++;
+    let lastTick = Date.now();
+    const showTime = () => {
         let min = String(Math.floor(secondsElapsed / 60)).padStart(2, '0');
         let sec = String(secondsElapsed % 60).padStart(2, '0');
         document.getElementById('gameTimer').innerText = `时间: ${min}:${sec}`;
+    };
+    showTime();
+    timerInterval = setInterval(() => {
+        const now = Date.now();
+        if (!document.hidden) secondsElapsed += Math.round((now - lastTick) / 1000);
+        lastTick = now;
+        showTime();
+        if (secondsElapsed % 5 === 0) saveInProgress();
     }, 1000);
 }
 
@@ -490,9 +564,10 @@ function buildKeyboard() {
     }
 }
 
-function selectCell(index) { 
+function selectCell(index) {
     selectedIndex = index;
     renderGrid();
+    saveInProgress();
 }
 
 // 动态计算全盘九宫格同行/同列/同宫的真实规则冲突
@@ -603,16 +678,27 @@ function renderGrid() {
         }
 
         // 高亮设置
-        if (conflictSet.has(i)) {
-            cell.classList.add('conflict');
-        } else if (selectedIndex === i) {
+        const sameBox = selectedIndex !== -1 &&
+            Math.floor(r / 3) === Math.floor(selRow / 3) &&
+            Math.floor(c / 3) === Math.floor(selCol / 3);
+        if (conflictSet.has(i)) cell.classList.add('conflict');
+        if (selectedIndex === i) {
             cell.classList.add('selected');
-        } else if (selVal !== 0 && val === selVal) {
+        } else if (!conflictSet.has(i) && selVal !== 0 && val === selVal) {
             cell.classList.add('same-number');
-        } else if (selectedIndex !== -1 && (r === selRow || c === selCol)) {
+        } else if (!conflictSet.has(i) && selectedIndex !== -1 && (r === selRow || c === selCol || sameBox)) {
             cell.classList.add('related');
         }
     });
+}
+
+// 填错震动反馈：短双震；不支持震动的设备（iOS Safari 等）静默跳过
+function vibrateOnMistake() {
+    try {
+        if (navigator && typeof navigator.vibrate === 'function') {
+            navigator.vibrate([60, 40, 60]);
+        }
+    } catch (e) { /* 静默跳过，不影响游戏 */ }
 }
 
 function pressNumber(num) {
@@ -629,6 +715,7 @@ function pressNumber(num) {
         } else {
             // 检查本次填入是否与最终唯一正解冲突，若冲突则计入一次生命消耗
             if (num !== solution[selectedIndex]) {
+                vibrateOnMistake();
                 mistakesCount++;
                 document.getElementById('gameMistakes').innerText = `错误: ${mistakesCount}/${maxMistakes}`;
                 
@@ -655,11 +742,13 @@ function pressNumber(num) {
 
     renderGrid();
     updateNumStatus();
+    saveInProgress();
     checkGameWin();
 }
 
 function triggerGameOver(isWin) {
     clearInterval(timerInterval);
+    clearInProgress();
     const popup = document.getElementById('winPopup');
     const title = document.getElementById('popupTitle');
     const msg = document.getElementById('winMessage');
@@ -670,11 +759,13 @@ function triggerGameOver(isWin) {
             progress.daily = progress.daily || {};
             progress.daily[challengeDate || dateKey(new Date())] = true;
         } else {
+            const wasFrontier = currentLevel === frontierLevel(currentDifficulty);
             progress.levels = progress.levels || {};
             progress.levels[currentDifficulty] = progress.levels[currentDifficulty] || [];
             if (!progress.levels[currentDifficulty].includes(currentLevel)) {
                 progress.levels[currentDifficulty].push(currentLevel);
             }
+            if (wasFrontier) currentLevel = frontierLevel(currentDifficulty); // 预选刚解锁的下一关
         }
         saveProgress();
         title.className = "";
@@ -709,12 +800,14 @@ function handleClear() {
     notes[selectedIndex].fill(false);
     renderGrid();
     updateNumStatus();
+    saveInProgress();
 }
 
 function saveHistory() {
     history.push({
         board: [...currentBoard],
-        notes: notes.map(arr => [...arr])
+        notes: notes.map(arr => [...arr]),
+        mistakes: mistakesCount
     });
     if (history.length > 50) history.shift();
 }
@@ -724,8 +817,13 @@ function handleUndo() {
     let prev = history.pop();
     currentBoard = prev.board;
     notes = prev.notes;
+    if (typeof prev.mistakes === 'number') {
+        mistakesCount = prev.mistakes;
+        document.getElementById('gameMistakes').innerText = `错误: ${mistakesCount}/${maxMistakes}`;
+    }
     renderGrid();
     updateNumStatus();
+    saveInProgress();
 }
 
 function updateNumStatus() {
@@ -775,6 +873,9 @@ window.addEventListener('keydown', (e) => {
 function restartGame() {
     document.getElementById('winPopup').style.display = 'none';
     document.getElementById('selectMask').style.display = 'flex';
+    if (currentDifficulty !== 'challenge') {
+        levelPage = Math.floor((currentLevel - 1) / LEVELS_PER_PAGE);
+    }
     renderLobbyPanel();
 }
 renderLobbyPanel();
